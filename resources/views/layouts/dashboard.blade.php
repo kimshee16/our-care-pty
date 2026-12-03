@@ -599,10 +599,6 @@
                             <i class="fas fa-file-alt"></i>
                             Applications
                         </a>
-                        <a href="{{ url('/healthcare/document-signing') }}" class="nav-item {{ request()->is('healthcare/document-signing', 'healthcare/document-signing/*') ? 'active' : '' }}">
-                            <i class="fas fa-file-signature"></i>
-                            Document Signing
-                        </a>
                     </div>
                 @elseif($accountType === 'admin')
                     <div class="nav-section">
@@ -663,10 +659,6 @@
                         <a href="{{ url('/client/endorsed-workers') }}" class="nav-item {{ request()->is('client/endorsed-workers') ? 'active' : '' }}">
                             <i class="fas fa-award"></i>
                             Endorsed Workers
-                        </a>
-                        <a href="{{ url('/client/document-signing') }}" class="nav-item {{ request()->is('client/document-signing') || request()->is('client/document-signing/*') ? 'active' : '' }}">
-                            <i class="fas fa-file-signature"></i>
-                            Document Signing
                         </a>
                         <a href="{{ url('/profile') }}" class="nav-item {{ request()->is('profile') ? 'active' : '' }}">
                             <i class="fas fa-user"></i>
