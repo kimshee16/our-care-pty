@@ -31,6 +31,11 @@ class HealthcareWorker extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function registrationNote()
+    {
+        return $this->hasOne(HealthcareWorkerNote::class);
+    }
+
     public function skills()
     {
         return $this->hasMany(Skill::class, 'workers_id');

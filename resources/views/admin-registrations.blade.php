@@ -463,6 +463,14 @@
                     <div class="detail-value">${selectedRegistration.credentials}</div>
                 </div>
                 <div class="detail-row">
+                    <div class="detail-label">Care area</div>
+                    <div class="detail-value">${escapeHtml(selectedRegistration.care_area ?? 'N/A')}</div>
+                </div>
+                <div class="detail-row">
+                    <div class="detail-label">Registration note</div>
+                    <div class="detail-value" style="white-space: pre-wrap;">${escapeHtml(selectedRegistration.registration_note ?? 'N/A')}</div>
+                </div>
+                <div class="detail-row">
                     <div class="detail-label">Resume</div>
                     <div class="detail-value">${
                         selectedRegistration.resume_url

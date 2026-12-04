@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Storage;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\Http;
 use Smalot\PdfParser\Parser as PdfParser;
 use App\Models\Application;
 use App\Models\HealthcareWorker;
+use App\Models\HealthcareWorkerNote;
 use App\Models\JobPosting;
 use App\Models\NdisRequirementCompleted;
 use App\Models\NdisRequirementParameter;
@@ -35,7 +37,7 @@ class HealthcareController extends Controller
 
     public function showRegistrationForm()
     {
-        return view('healthcare-register');
+        return view('healthcare-register', ['careAreas' => HealthcareWorkerNote::CARE_AREAS]);
     }
 
     public function parseResume(Request $request, ResumeDataExtractor $extractor): JsonResponse
@@ -105,11 +107,14 @@ class HealthcareController extends Controller
         $healthcareSkillOptions = config('healthcare_skills.options', []);
 
         $data = $request->validate([
-            'firstName' => 'required|string|max:255',
-            'lastName' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email',
-            'phone' => 'required|string|max:20',
-            'profession' => 'required|string|max:100',
+            'care_area' => ['required', 'string', Rule::in(array_keys(HealthcareWorkerNote::CARE_AREAS))],
+            'age_confirmation' => 'accepted',
+            'note' => 'nullable|string|max:2000',
+            'firstName' => 'required|string|max:127',
+            'lastName' => 'required|string|max:127',
+            'email' => 'required|email|max:255|unique:users,email',
+            'phone' => 'nullable|string|max:20',
+            'profession' => 'nullable|string|max:100',
             'specialization' => 'nullable|string|max:100',
             'licenseNumber' => 'nullable|string|max:100',
             'experience' => 'nullable|integer|min:0',
@@ -123,71 +128,85 @@ class HealthcareController extends Controller
             'employment_history.*.company_name' => 'nullable|string|max:255',
             'employment_history.*.job_position' => 'nullable|string|max:255',
             'employment_history.*.summary' => 'nullable|string',
-            'employment_history.*.year_started' => 'nullable|digits:4|integer',
-            'employment_history.*.year_ended' => 'nullable|digits:4|integer',
+            'employment_history.*.year_started' => 'bail|nullable|digits:4|integer|between:1901,2155',
+            'employment_history.*.year_ended' => 'exclude_if:employment_history.*.is_currently_employed,1|bail|nullable|digits:4|integer|between:1901,2155',
             'employment_history.*.is_currently_employed' => 'nullable|boolean',
             'resume' => 'nullable|file|max:5120|mimes:pdf',
             'password' => 'required|string|min:6|confirmed',
+        ], [
+            'age_confirmation.accepted' => 'Confirm that you are at least 18 years old.',
+            'employment_history.*.year_started.digits' => 'Employment entry #:position: enter the start year as four digits (for example, 2020).',
+            'employment_history.*.year_ended.digits' => 'Employment entry #:position: enter the end year as four digits (for example, 2024), or leave it blank.',
+            'employment_history.*.year_started.between' => 'Employment entry #:position: the start year must be between 1901 and 2155.',
+            'employment_history.*.year_ended.between' => 'Employment entry #:position: the end year must be between 1901 and 2155.',
         ]);
 
         $resumePath = null;
-        if ($request->hasFile('resume') && $request->file('resume')->isValid()) {
-            $resumePath = $request->file('resume')->store('resumes', 'public');
-        }
-
-        // create user account first
-        $user = User::create([
-            'fullname' => $data['firstName'] . ' ' . $data['lastName'],
-            'email' => $data['email'],
-            'phone' => $data['phone'],
-            'password' => Hash::make($data['password']),
-            'accounttype' => 'healthcare_worker',
-            'approved' => false,
-        ]);
-
-        // create worker profile
-        $worker = HealthcareWorker::create([
-            'user_id' => $user->id,
-            'profession' => $data['profession'],
-            'specialization' => $data['specialization'] ?? null,
-            'license_number' => $data['licenseNumber'] ?? null,
-            'experience_years' => $data['experience'] ?? null,
-            'facility_name' => $data['facility'] ?? null,
-            'facility_address' => $data['facilityAddress'] ?? null,
-            'location' => $data['location'] ?? null,
-            'credentials' => $data['credentials'] ?? null,
-            'resume_path' => $resumePath,
-        ]);
-
-        if (!empty($data['skills'])) {
-            foreach ((array) $data['skills'] as $skillText) {
-                $skillText = trim($skillText);
-                if ($skillText !== '') {
-                    $worker->skills()->create(['skill' => $skillText]);
+        try {
+            DB::transaction(function () use ($request, $data, &$resumePath) {
+                if ($request->hasFile('resume') && $request->file('resume')->isValid()) {
+                    $resumePath = $request->file('resume')->store('resumes', 'public');
                 }
-            }
-        }
 
-        if (!empty($data['employment_history']) && is_array($data['employment_history'])) {
-            foreach ($data['employment_history'] as $history) {
-                $companyName = trim($history['company_name'] ?? '');
-                $jobPosition = trim($history['job_position'] ?? '');
-                $yearStarted = trim($history['year_started'] ?? '');
-                $yearEnded = trim($history['year_ended'] ?? '');
-                $summary = trim($history['summary'] ?? '');
-                $isCurrent = isset($history['is_currently_employed']) && ($history['is_currently_employed'] == '1' || $history['is_currently_employed'] === true);
+                $user = User::create([
+                    'fullname' => $data['firstName'] . ' ' . $data['lastName'],
+                    'email' => $data['email'],
+                    'phone' => $data['phone'] ?? null,
+                    'password' => Hash::make($data['password']),
+                    'accounttype' => 'healthcare_worker',
+                    'approved' => false,
+                ]);
 
-                if ($companyName && $jobPosition && $yearStarted) {
-                    $worker->employmentHistory()->create([
-                        'company_name' => $companyName,
-                        'job_position' => $jobPosition,
-                        'summary' => $summary,
-                        'year_started' => $yearStarted,
-                        'year_ended' => $yearEnded ?: null,
-                        'is_currently_employed' => $isCurrent,
-                    ]);
+                $worker = HealthcareWorker::create([
+                    'user_id' => $user->id,
+                    'profession' => $data['profession'] ?? null,
+                    'specialization' => $data['specialization'] ?? null,
+                    'license_number' => $data['licenseNumber'] ?? null,
+                    'experience_years' => $data['experience'] ?? null,
+                    'facility_name' => $data['facility'] ?? null,
+                    'facility_address' => $data['facilityAddress'] ?? null,
+                    'location' => $data['location'] ?? null,
+                    'credentials' => $data['credentials'] ?? null,
+                    'resume_path' => $resumePath,
+                ]);
+
+                $worker->registrationNote()->create([
+                    'care_area' => $data['care_area'],
+                    'note' => $data['note'] ?? null,
+                    'age_confirmed_at' => now(),
+                ]);
+
+                foreach ((array) ($data['skills'] ?? []) as $skillText) {
+                    $skillText = trim($skillText ?? '');
+                    if ($skillText !== '') {
+                        $worker->skills()->create(['skill' => $skillText]);
+                    }
                 }
+
+                foreach ((array) ($data['employment_history'] ?? []) as $history) {
+                    $companyName = trim($history['company_name'] ?? '');
+                    $jobPosition = trim($history['job_position'] ?? '');
+                    $yearStarted = trim($history['year_started'] ?? '');
+                    $isCurrent = !empty($history['is_currently_employed']);
+
+                    if ($companyName && $jobPosition && $yearStarted) {
+                        $worker->employmentHistory()->create([
+                            'company_name' => $companyName,
+                            'job_position' => $jobPosition,
+                            'summary' => trim($history['summary'] ?? ''),
+                            'year_started' => $yearStarted,
+                            'year_ended' => $isCurrent ? null : (trim($history['year_ended'] ?? '') ?: null),
+                            'is_currently_employed' => $isCurrent,
+                        ]);
+                    }
+                }
+            });
+        } catch (\Throwable $exception) {
+            if ($resumePath) {
+                Storage::disk('public')->delete($resumePath);
             }
+
+            throw $exception;
         }
 
         return redirect('/login')->with('status', 'Registration successful! Please wait for admin approval.');

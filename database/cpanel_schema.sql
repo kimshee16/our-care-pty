@@ -199,6 +199,19 @@ CREATE TABLE IF NOT EXISTS `applications` (
   CONSTRAINT `applications_user_applied_id_foreign` FOREIGN KEY (`user_applied_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `hw_notes` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `healthcare_worker_id` bigint unsigned NOT NULL,
+  `care_area` varchar(32) NOT NULL,
+  `note` text DEFAULT NULL,
+  `age_confirmed_at` timestamp NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `hw_notes_healthcare_worker_id_unique` (`healthcare_worker_id`),
+  CONSTRAINT `hw_notes_healthcare_worker_id_foreign` FOREIGN KEY (`healthcare_worker_id`) REFERENCES `healthcare_workers` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `skills` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `workers_id` bigint unsigned NOT NULL,
@@ -309,7 +322,8 @@ INSERT IGNORE INTO `migrations` (`migration`, `batch`) VALUES
 ('2026_04_29_000000_create_ndis_requirements_parameters_table', 1),
 ('2026_04_29_000001_create_ndis_requirements_completed_table', 1),
 ('2026_04_29_000002_add_profile_photo_to_worker_tables', 1),
-('2026_07_31_000000_create_cms_settings_table', 1);
+('2026_07_31_000000_create_cms_settings_table', 1),
+('2026_12_04_000000_create_hw_notes_table', 1);
 
 INSERT IGNORE INTO `users`
 (`fullname`, `email`, `phone`, `password`, `accounttype`, `record_id`, `verified`, `email_verified_at`, `approved`, `created_at`, `updated_at`)

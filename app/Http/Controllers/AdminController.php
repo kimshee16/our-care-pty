@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Storage;
 use App\Models\User;
 use App\Models\Client;
 use App\Models\HealthcareWorker;
+use App\Models\HealthcareWorkerNote;
 use App\Models\NdisRequirementParameter;
 
 class AdminController extends Controller
@@ -16,6 +17,7 @@ class AdminController extends Controller
     {
         // Fetch all users with their related data, excluding admin users
         $users = User::with([
+                'healthcareWorker.registrationNote',
                 'healthcareWorker.skills',
                 'healthcareWorker.employmentHistory',
                 'healthcareWorker.ndisRequirementsCompleted.parameter',
@@ -53,6 +55,8 @@ class AdminController extends Controller
                 $completedRequirements = $hw->ndisRequirementsCompleted->keyBy('parameter_id');
 
                 $registration = array_merge($registration, [
+                    'care_area' => HealthcareWorkerNote::CARE_AREAS[$hw->registrationNote?->care_area] ?? null,
+                    'registration_note' => $hw->registrationNote?->note,
                     'profession' => $hw->profession ?? 'N/A',
                     'specialization' => $hw->specialization ?? 'N/A',
                     'licenseNumber' => $hw->license_number ?? 'N/A',
