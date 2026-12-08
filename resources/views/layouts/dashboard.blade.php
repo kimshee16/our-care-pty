@@ -606,6 +606,10 @@
                             <i class="fas fa-envelope" aria-hidden="true"></i>
                             Inquiries
                         </a>
+                        <a href="{{ route('admin.chat-support.inbox') }}" class="nav-item {{ request()->routeIs('admin.chat-support.inbox') ? 'active' : '' }}">
+                            <i class="fas fa-comments" aria-hidden="true"></i>
+                            Chat Support <span data-support-count hidden></span>
+                        </a>
                         <a href="{{ url('/admin-registrations') }}" class="nav-item {{ request()->is('admin-registrations') ? 'active' : '' }}">
                             <i class="fas fa-user-check"></i>
                             Approval List
@@ -812,5 +816,10 @@
             }
         });
     </script>
+    @if($accountType === 'admin' && !empty($sessionUser['id']))
+        @include('support-chat.notification')
+    @elseif($accountType !== 'admin')
+        @include('support-chat.widget')
+    @endif
 </body>
 </html>

@@ -477,5 +477,6 @@
             <span>{{ $homePage['footer_credit'] ?? config('cms.pages.home-v2.footer_credit') }}</span>
         </div>
     </footer>
+    @include('support-chat.widget')
 </body>
 </html>

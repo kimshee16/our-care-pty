@@ -2,6 +2,25 @@
 
 use Illuminate\Support\Facades\Route;
 
+Route::prefix('support-chat')->name('support-chat.')->controller(App\Http\Controllers\SupportChatController::class)
+    ->group(function () {
+        Route::get('/', 'visitorChat')->name('visitor');
+        Route::post('/', 'start')->middleware('throttle:5,1,support-chat-start')->name('start');
+        Route::post('/{chat}/messages', 'visitorReply')->whereNumber('chat')->middleware('throttle:30,1,support-chat-reply')->name('reply');
+        Route::post('/{chat}/close', 'visitorClose')->whereNumber('chat')->middleware('throttle:30,1,support-chat-close')->name('close');
+    });
+
+Route::prefix('admin/chat-support')->name('admin.chat-support.')->controller(App\Http\Controllers\SupportChatController::class)
+    ->group(function () {
+        Route::get('/', 'inbox')->name('inbox');
+        Route::get('/queue', 'queue')->name('queue');
+        Route::get('/conversations', 'listing')->name('conversations');
+        Route::get('/conversations/{chat}', 'agentChat')->whereNumber('chat')->name('show');
+        Route::post('/conversations/{chat}/claim', 'claim')->whereNumber('chat')->name('claim');
+        Route::post('/conversations/{chat}/messages', 'agentReply')->whereNumber('chat')->name('reply');
+        Route::post('/conversations/{chat}/close', 'agentClose')->whereNumber('chat')->name('close');
+    });
+
 Route::prefix('admin/file-manager')->name('file-manager.')
     ->middleware(\App\Http\Middleware\EnsureFileManagerAdmin::class)
     ->controller(App\Http\Controllers\FileManagerController::class)->group(function () {

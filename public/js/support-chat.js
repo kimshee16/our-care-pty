@@ -1,0 +1,293 @@
+(() => {
+    const pollInterval = 4000;
+    const statusLabels = { waiting: 'Waiting for support', active: 'Active', closed: 'Closed' };
+
+    async function request(url, payload, token) {
+        const options = { headers: { Accept: 'application/json' }, cache: 'no-store' };
+        if (payload !== undefined) {
+            options.method = 'POST';
+            options.headers['Content-Type'] = 'application/json';
+            options.headers['X-CSRF-TOKEN'] = token;
+            options.body = JSON.stringify(payload);
+        }
+        const response = await fetch(url, options);
+        if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            const message = response.status === 419 ? 'Refresh this page to reconnect to chat.' : data.message;
+            throw new Error(message || 'Chat could not connect. Please try again.');
+        }
+        return response.json();
+    }
+
+    function chatPanel(root, sender) {
+        const find = (selector) => root.querySelector(selector);
+        const error = find('[data-error]');
+        const messages = find('[data-messages]');
+        const status = find('[data-status]');
+        const reply = find('[data-reply]');
+        const start = find('[data-start]');
+        const conversation = find('[data-conversation]');
+        const newChat = find('[data-new-chat]');
+        const placeholder = find('[data-placeholder]');
+        const visitor = find('[data-visitor]');
+        const url = root.dataset.url;
+        let chat = null;
+        let cursor = 0;
+        let busy = false;
+        let reading = false;
+        let version = 0;
+        let startingNew = false;
+
+        function showError(message = '') {
+            error.textContent = message;
+            error.hidden = !message;
+        }
+
+        function render(data) {
+            const changedChat = chat?.id !== data.chat?.id;
+            if (changedChat) {
+                messages.replaceChildren();
+                cursor = 0;
+                reply.reset();
+            }
+            chat = data.chat;
+            conversation.hidden = !chat;
+            if (start) start.hidden = Boolean(chat);
+            if (placeholder) placeholder.hidden = Boolean(chat);
+            if (!chat) return;
+
+            const label = statusLabels[chat.status];
+            if (status.textContent !== label) status.textContent = label;
+            status.dataset.state = chat.status;
+            if (visitor) visitor.textContent = chat.visitor_name;
+            reply.hidden = chat.status === 'closed';
+            if (newChat) newChat.hidden = chat.status !== 'closed';
+
+            const nearBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 72;
+            for (const message of data.messages) {
+                if (message.id <= cursor) continue;
+                const item = document.createElement('li');
+                item.className = 'support-chat-message';
+                item.dataset.own = String(message.sender === sender);
+                const author = document.createElement('strong');
+                author.textContent = message.sender === sender ? 'You'
+                    : message.sender === 'agent' ? 'Our Care Support' : chat.visitor_name;
+                const text = document.createElement('p');
+                text.textContent = message.body;
+                item.append(author, text);
+                messages.append(item);
+                cursor = message.id;
+            }
+            if (changedChat || nearBottom) messages.scrollTop = messages.scrollHeight;
+        }
+
+        async function refresh() {
+            if (busy || reading || startingNew || (sender === 'agent' && !chat)) return;
+            const path = sender === 'agent' ? url + '/' + chat.id : url;
+            const params = new URLSearchParams({ after: cursor });
+            if (chat) params.set('chat', chat.id);
+            const currentVersion = version;
+            reading = true;
+            try {
+                const data = await request(path + '?' + params);
+                if (currentVersion === version) render(data);
+            } catch (failure) {
+                if (currentVersion === version && conversation.hidden && (!start || start.hidden)) {
+                    showError(failure.message);
+                }
+            } finally {
+                reading = false;
+            }
+        }
+
+        async function perform(button, path, payload, onSuccess, readOnly = false) {
+            if (busy) return;
+            busy = true;
+            version++;
+            button.disabled = true;
+            showError();
+            try {
+                const data = readOnly ? await request(path) : await request(path, payload, root.dataset.token);
+                render(data);
+                onSuccess?.();
+            } catch (failure) {
+                showError(failure.message);
+            } finally {
+                button.disabled = false;
+                busy = false;
+            }
+        }
+
+        if (start) {
+            start.addEventListener('submit', (event) => {
+                event.preventDefault();
+                perform(event.submitter, url, Object.fromEntries(new FormData(start)), () => {
+                    startingNew = false;
+                    start.reset();
+                });
+            });
+            newChat.addEventListener('click', () => {
+                startingNew = true;
+                version++;
+                showError();
+                render({ chat: null });
+                start.elements.name.focus();
+            });
+        }
+
+        reply.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const input = reply.elements.message;
+            const message = input.value;
+            if (chat) perform(event.submitter, url + '/' + chat.id + '/messages?after=' + cursor, { message }, () => {
+                if (input.value === message) reply.reset();
+                if (!reply.hidden) input.focus();
+            });
+        });
+        find('[data-end-chat]').addEventListener('click', (event) => {
+            if (chat) perform(event.currentTarget, url + '/' + chat.id + '/close?after=' + cursor, {});
+        });
+
+        return { refresh, perform };
+    }
+
+    const widget = document.querySelector('[data-support-widget]');
+    if (widget) {
+        const chat = chatPanel(widget, 'visitor');
+        const panel = widget.querySelector('[aria-label="Chat Support"]');
+        const launcher = widget.querySelector('[data-launch]');
+        const minimize = widget.querySelector('[data-minimize]');
+        function toggle(open) {
+            panel.hidden = !open;
+            launcher.setAttribute('aria-expanded', String(open));
+            if (open) {
+                minimize.focus();
+                chat.refresh();
+            } else {
+                launcher.focus();
+            }
+        }
+        launcher.addEventListener('click', () => toggle(panel.hidden));
+        minimize.addEventListener('click', () => toggle(false));
+        panel.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') toggle(false);
+        });
+        setInterval(() => { if (!panel.hidden) chat.refresh(); }, pollInterval);
+    }
+
+    const inbox = document.querySelector('[data-support-inbox]');
+    if (inbox) {
+        const chat = chatPanel(inbox, 'agent');
+        const list = inbox.querySelector('[data-list]');
+        const previous = inbox.querySelector('[data-previous]');
+        const next = inbox.querySelector('[data-next]');
+        const filters = inbox.querySelectorAll('[data-filter]');
+        const url = inbox.dataset.url;
+        const listErrors = inbox.querySelector('[data-list-error]');
+        let status = 'waiting';
+        let page = 1;
+        let shown = '';
+        let listRequest = 0;
+
+        async function refreshList() {
+            const currentRequest = ++listRequest;
+            try {
+                const data = await request(url + '?' + new URLSearchParams({ status, page }));
+                if (currentRequest !== listRequest) return;
+                if (data.chats.length === 0 && page > 1) {
+                    page--;
+                    return refreshList();
+                }
+                listErrors.hidden = true;
+                previous.hidden = page === 1;
+                next.hidden = !data.has_more;
+                const snapshot = JSON.stringify([status, page, data]);
+                if (snapshot === shown) return;
+                shown = snapshot;
+                list.replaceChildren();
+                if (data.chats.length === 0) {
+                    const empty = document.createElement('li');
+                    empty.textContent = { waiting: 'No chats waiting.', active: 'No active chats assigned to you.', closed: 'No closed chats.' }[status];
+                    list.append(empty);
+                }
+                for (const item of data.chats) {
+                    const row = document.createElement('li');
+                    const details = document.createElement('div');
+                    const name = document.createElement('strong');
+                    name.textContent = item.visitor_name;
+                    const date = document.createElement('time');
+                    date.dateTime = item.closed_at || item.created_at;
+                    date.textContent = new Date(date.dateTime).toLocaleString();
+                    details.append(name, date);
+                    const button = document.createElement('button');
+                    const waiting = status === 'waiting';
+                    button.type = 'button';
+                    button.textContent = waiting ? 'Claim' : 'Open';
+                    button.setAttribute('aria-label', button.textContent + ' chat with ' + item.visitor_name);
+                    button.addEventListener('click', () => {
+                        const path = url + '/' + item.id + (waiting ? '/claim' : '');
+                        chat.perform(button, path, {}, refreshList, !waiting);
+                    });
+                    row.append(details, button);
+                    list.append(row);
+                }
+            } catch (failure) {
+                if (currentRequest === listRequest) {
+                    listErrors.textContent = failure.message;
+                    listErrors.hidden = false;
+                }
+            }
+        }
+
+        filters.forEach((button) => button.addEventListener('click', () => {
+            status = button.dataset.filter;
+            page = 1;
+            filters.forEach((filter) => filter.setAttribute('aria-pressed', String(filter === button)));
+            list.replaceChildren();
+            shown = '';
+            previous.hidden = next.hidden = true;
+            refreshList();
+        }));
+        previous.addEventListener('click', () => { page--; refreshList(); });
+        next.addEventListener('click', () => { page++; refreshList(); });
+        refreshList();
+        setInterval(() => { refreshList(); chat.refresh(); }, pollInterval);
+    }
+
+    const notification = document.querySelector('[data-support-notification]');
+    if (notification) {
+        const notice = notification.querySelector('[data-notice]');
+        const noticeText = notification.querySelector('[data-notice-text]');
+        let latest = 0;
+        let checking = false;
+        notification.querySelector('[data-dismiss]').addEventListener('click', () => { notice.hidden = true; });
+
+        async function checkQueue() {
+            if (checking) return;
+            checking = true;
+            try {
+                const { count, latest_id: latestId } = await request(notification.dataset.url);
+                document.querySelectorAll('[data-support-count]').forEach((badge) => {
+                    badge.hidden = count === 0;
+                    badge.textContent = count;
+                });
+                if (latestId > latest) {
+                    latest = latestId;
+                    notice.hidden = false;
+                }
+                if (count === 0) notice.hidden = true;
+                if (!notice.hidden) {
+                    const label = count === 1 ? '1 new chat inquiry' : count + ' chat inquiries waiting';
+                    if (noticeText.textContent !== label) noticeText.textContent = label;
+                }
+            } catch {
+                // Keep the last known queue display and retry on the next poll.
+            } finally {
+                checking = false;
+            }
+        }
+
+        checkQueue();
+        setInterval(checkQueue, pollInterval);
+    }
+})();
