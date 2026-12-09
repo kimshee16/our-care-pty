@@ -28,7 +28,7 @@
                 <p data-placeholder>Select a conversation or claim a waiting chat.</p>
                 <div data-conversation hidden>
                     <h2 data-visitor></h2>
-                    @include('support-chat.transcript')
+                    @include('support-chat.transcript', ['closedMessage' => 'This chat has ended. You can find the conversation in the Archive tab.'])
                 </div>
             </section>
         </div>

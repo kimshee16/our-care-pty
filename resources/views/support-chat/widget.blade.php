@@ -1,6 +1,6 @@
 @once
-    <link rel="stylesheet" href="{{ asset('css/support-chat.css') }}?v=3">
-    <script src="{{ asset('js/support-chat.js') }}?v=4" defer></script>
+    <link rel="stylesheet" href="{{ asset('css/support-chat.css') }}?v=4">
+    <script src="{{ asset('js/support-chat.js') }}?v=5" defer></script>
 @endonce
 <div class="support-chat support-chat-widget" data-support-widget data-url="{{ route('support-chat.visitor') }}" data-token="{{ csrf_token() }}">
     <section class="support-chat-panel" id="support-chat-panel" aria-label="Chat Support" hidden>
@@ -18,7 +18,7 @@
             <button class="support-chat-primary" type="submit">Start chat</button>
         </form>
         <div data-conversation hidden>
-            @include('support-chat.transcript')
+            @include('support-chat.transcript', ['closedMessage' => 'Thanks for chatting with Our Care. This chat has ended.'])
             <button type="button" class="support-chat-primary" data-new-chat hidden>Start a new chat</button>
         </div>
     </section>

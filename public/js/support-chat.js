@@ -1,6 +1,15 @@
 (() => {
     const pollInterval = 4000;
     const statusLabels = { waiting: 'Waiting for support', active: 'Active', closed: 'Closed' };
+    const sentAtFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    const relativeFormat = new Intl.RelativeTimeFormat(undefined, { numeric: 'always' });
+    const relativeUnits = [['year', 365 * 86400], ['month', 30 * 86400], ['day', 86400], ['hour', 3600], ['minute', 60]];
+
+    function timeAgo(sentAt, now) {
+        const seconds = (now - sentAt) / 1000;
+        const unit = relativeUnits.find(([, length]) => seconds >= length);
+        return unit ? relativeFormat.format(-Math.floor(seconds / unit[1]), unit[0]) : 'Just now';
+    }
 
     async function request(url, payload, token) {
         const options = { headers: { Accept: 'application/json' }, cache: 'no-store' };
@@ -24,6 +33,7 @@
         const error = find('[data-error]');
         const messages = find('[data-messages]');
         const status = find('[data-status]');
+        const closedNote = find('[data-closed-note]');
         const reply = find('[data-reply]');
         const start = find('[data-start]');
         const conversation = find('[data-conversation]');
@@ -31,6 +41,7 @@
         const placeholder = find('[data-placeholder]');
         const visitor = find('[data-visitor]');
         const url = root.dataset.url;
+        const relativeTimes = new Map();
         let chat = null;
         let cursor = 0;
         let busy = false;
@@ -50,6 +61,7 @@
             }
             if (changedChat) {
                 messages.replaceChildren();
+                relativeTimes.clear();
                 cursor = 0;
                 reply.reset();
             }
@@ -66,8 +78,10 @@
             if (status.textContent !== label) status.textContent = label;
             status.dataset.state = chat.status;
             if (visitor) visitor.textContent = chat.visitor_name;
-            reply.hidden = chat.status === 'closed';
-            if (newChat) newChat.hidden = chat.status !== 'closed';
+            const closed = chat.status === 'closed';
+            reply.hidden = closed;
+            closedNote.hidden = !closed;
+            if (newChat) newChat.hidden = !closed;
 
             const nearBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 72;
             for (const message of data.messages) {
@@ -81,7 +95,16 @@
                     : message.sender === 'agent' ? 'Our Care Support' : chat.visitor_name;
                 const text = document.createElement('p');
                 text.textContent = message.body;
-                item.append(author, text);
+                const sentAt = new Date(message.created_at);
+                const timestamp = document.createElement('time');
+                const absolute = document.createElement('span');
+                const relative = document.createElement('span');
+                timestamp.dateTime = sentAt.toISOString();
+                absolute.textContent = sentAtFormat.format(sentAt);
+                relative.textContent = timeAgo(sentAt, Date.now());
+                timestamp.append(absolute, relative);
+                relativeTimes.set(relative, sentAt);
+                item.append(author, text, timestamp);
                 messages.append(item);
                 cursor = message.id;
             }
@@ -154,6 +177,14 @@
         find('[data-end-chat]').addEventListener('click', (event) => {
             if (chat) perform(event.currentTarget, url + '/' + chat.id + '/close?after=' + cursor, {});
         });
+
+        setInterval(() => {
+            const now = Date.now();
+            for (const [element, sentAt] of relativeTimes) {
+                const label = timeAgo(sentAt, now);
+                if (element.textContent !== label) element.textContent = label;
+            }
+        }, 30000);
 
         return { refresh, perform, isOpen: () => Boolean(chat && chat.status !== 'closed') };
     }
