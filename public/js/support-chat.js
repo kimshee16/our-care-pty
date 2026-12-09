@@ -45,6 +45,9 @@
 
         function render(data) {
             const changedChat = chat?.id !== data.chat?.id;
+            if (sender === 'visitor' && !changedChat && chat?.status === 'waiting' && data.chat?.status === 'active') {
+                receiveSound('message');
+            }
             if (changedChat) {
                 messages.replaceChildren();
                 cursor = 0;
@@ -155,8 +158,8 @@
         return { refresh, perform, isOpen: () => Boolean(chat && chat.status !== 'closed') };
     }
 
-    const receiveSound = chatSound(document.querySelector('[data-ring-toggle]'));
     const widget = document.querySelector('[data-support-widget]');
+    const receiveSound = chatSound(document.querySelector('[data-ring-toggle]'), Boolean(widget));
     if (widget) {
         const chat = chatPanel(widget, 'visitor', receiveSound);
         const panel = widget.querySelector('[aria-label="Chat Support"]');
@@ -261,7 +264,7 @@
         setInterval(() => { refreshList(); chat.refresh(); }, pollInterval);
     }
 
-    function chatSound(toggle) {
+    function chatSound(toggle, useRingtoneForMessages) {
         let audio;
         let nextToneAt = 0;
         let pendingInquiry = false;
@@ -271,7 +274,7 @@
         function play(kind) {
             if (muted || audio?.state !== 'running') return;
             const start = Math.max(audio.currentTime, nextToneAt);
-            const pauses = kind === 'inquiry' ? [0, 0.38] : [0];
+            const pauses = kind === 'inquiry' || useRingtoneForMessages ? [0, 0.38] : [0];
             nextToneAt = start + pauses.at(-1) + 0.32;
             for (const pause of pauses) {
                 for (const [offset, frequency] of [[0, 660], [0.13, 880]]) {
