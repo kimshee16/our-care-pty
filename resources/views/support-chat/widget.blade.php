@@ -1,6 +1,6 @@
 @once
-    <link rel="stylesheet" href="{{ asset('css/support-chat.css') }}">
-    <script src="{{ asset('js/support-chat.js') }}" defer></script>
+    <link rel="stylesheet" href="{{ asset('css/support-chat.css') }}?v=2">
+    <script src="{{ asset('js/support-chat.js') }}?v=2" defer></script>
 @endonce
 <div class="support-chat support-chat-widget" data-support-widget data-url="{{ route('support-chat.visitor') }}" data-token="{{ csrf_token() }}">
     <section class="support-chat-panel" id="support-chat-panel" aria-label="Chat Support" hidden>

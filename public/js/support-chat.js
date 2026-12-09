@@ -207,6 +207,7 @@
                 list.replaceChildren();
                 if (data.chats.length === 0) {
                     const empty = document.createElement('li');
+                    empty.className = 'support-chat-empty';
                     empty.textContent = { waiting: 'No chats waiting.', active: 'No active chats assigned to you.', closed: 'No closed chats.' }[status];
                     list.append(empty);
                 }
@@ -254,8 +255,75 @@
         setInterval(() => { refreshList(); chat.refresh(); }, pollInterval);
     }
 
+    function incomingRingtone(toggle) {
+        let audio;
+        let waitingId = 0;
+        let muted = sessionStorage.getItem('support-chat-muted') === 'true';
+        let lastRung = Number(sessionStorage.getItem('support-chat-last-rung')) || 0;
+
+        function ring() {
+            if (muted || audio?.state !== 'running' || waitingId <= lastRung) return;
+            lastRung = waitingId;
+            sessionStorage.setItem('support-chat-last-rung', String(lastRung));
+
+            const start = audio.currentTime;
+            for (const pause of [0, 0.38]) {
+                for (const [offset, frequency] of [[0, 660], [0.13, 880]]) {
+                    const time = start + pause + offset;
+                    const tone = audio.createOscillator();
+                    const volume = audio.createGain();
+                    tone.frequency.value = frequency;
+                    volume.gain.setValueAtTime(0, time);
+                    volume.gain.linearRampToValueAtTime(0.13, time + 0.015);
+                    volume.gain.exponentialRampToValueAtTime(0.001, time + 0.14);
+                    tone.connect(volume).connect(audio.destination);
+                    tone.start(time);
+                    tone.stop(time + 0.15);
+                }
+            }
+        }
+
+        function updateToggle() {
+            if (toggle) toggle.textContent = !muted && audio?.state === 'running' ? 'Mute ringtone' : 'Enable ringtone';
+        }
+
+        // Browsers require a user gesture before an audio context can run.
+        async function unlock() {
+            if (muted) return;
+            try {
+                audio ??= new AudioContext();
+                if (audio.state !== 'running') await audio.resume();
+                updateToggle();
+                ring();
+            } catch {
+                updateToggle();
+            }
+        }
+
+        if (typeof AudioContext === 'function') {
+            if (toggle) {
+                toggle.hidden = false;
+                toggle.addEventListener('click', () => {
+                    muted = !muted && audio?.state === 'running';
+                    sessionStorage.setItem('support-chat-muted', String(muted));
+                    updateToggle();
+                    if (!muted) unlock();
+                });
+            }
+            document.addEventListener('click', (event) => {
+                if (!toggle?.contains(event.target)) unlock();
+            });
+        }
+
+        return (latestId) => {
+            waitingId = latestId;
+            ring();
+        };
+    }
+
     const notification = document.querySelector('[data-support-notification]');
     if (notification) {
+        const ring = incomingRingtone(document.querySelector('[data-ring-toggle]'));
         const notice = notification.querySelector('[data-notice]');
         const noticeText = notification.querySelector('[data-notice-text]');
         let latest = 0;
@@ -267,6 +335,7 @@
             checking = true;
             try {
                 const { count, latest_id: latestId } = await request(notification.dataset.url);
+                ring(latestId);
                 document.querySelectorAll('[data-support-count]').forEach((badge) => {
                     badge.hidden = count === 0;
                     badge.textContent = count;
