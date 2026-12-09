@@ -188,7 +188,6 @@
     .home-footer h3 { margin: 0 0 32px; color: #fff; font-size: 28px; font-weight: 900; line-height: 1.15; }
     .home-footer a, .home-footer p { display: block; margin: 0 0 24px; color: rgba(255,255,255,.92); font-size: 18px; font-weight: 700; line-height: 1.55; }
     .home-footer-bottom { display: flex; justify-content: space-between; gap: 18px; width: min(100%, var(--home-content)); margin: 0 auto; padding-top: 28px; border-top: 1px solid rgba(255,255,255,.15); color: rgba(255,255,255,.92); font-size: 18px; font-weight: 700; }
-    .chat-button { position: fixed; right: 18px; bottom: 18px; z-index: 25; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: #fff; background: var(--home-orange); box-shadow: 0 12px 24px rgba(255,112,68,.28); font-size: 18px; font-weight: 900; }
 
     @media (max-width: 980px) {
         body .site-header { align-items: center; flex-direction: row; flex-wrap: wrap; gap: 8px 18px; }
@@ -410,5 +409,4 @@
         <div class="home-footer-bottom"><span>Copyright &copy; {{ date('Y') }} {{ $brand['site_name'] ?? 'Our Care Pty Ltd' }}.</span><span>{{ $page['footer_credit'] ?? '' }}</span></div>
     </section>
 
-    <a class="chat-button" href="{{ $pageUrl($brand['chat_url'] ?? config('cms.brand.chat_url')) }}" aria-label="{{ $brand['chat_aria_label'] ?? config('cms.brand.chat_aria_label') }}">{{ $brand['chat_label'] ?? config('cms.brand.chat_label') }}</a>
 @endsection
