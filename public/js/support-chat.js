@@ -19,7 +19,7 @@
         return response.json();
     }
 
-    function chatPanel(root, sender) {
+    function chatPanel(root, sender, receiveSound) {
         const find = (selector) => root.querySelector(selector);
         const error = find('[data-error]');
         const messages = find('[data-messages]');
@@ -51,6 +51,9 @@
                 reply.reset();
             }
             chat = data.chat;
+            if (sender === 'visitor') {
+                sessionStorage.setItem('support-chat-in-progress', String(Boolean(chat && chat.status !== 'closed')));
+            }
             conversation.hidden = !chat;
             if (start) start.hidden = Boolean(chat);
             if (placeholder) placeholder.hidden = Boolean(chat);
@@ -66,6 +69,7 @@
             const nearBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 72;
             for (const message of data.messages) {
                 if (message.id <= cursor) continue;
+                if (!changedChat && message.sender !== sender) receiveSound('message');
                 const item = document.createElement('li');
                 item.className = 'support-chat-message';
                 item.dataset.own = String(message.sender === sender);
@@ -148,12 +152,13 @@
             if (chat) perform(event.currentTarget, url + '/' + chat.id + '/close?after=' + cursor, {});
         });
 
-        return { refresh, perform };
+        return { refresh, perform, isOpen: () => Boolean(chat && chat.status !== 'closed') };
     }
 
+    const receiveSound = chatSound(document.querySelector('[data-ring-toggle]'));
     const widget = document.querySelector('[data-support-widget]');
     if (widget) {
-        const chat = chatPanel(widget, 'visitor');
+        const chat = chatPanel(widget, 'visitor', receiveSound);
         const panel = widget.querySelector('[aria-label="Chat Support"]');
         const launcher = widget.querySelector('[data-launch]');
         const minimize = widget.querySelector('[data-minimize]');
@@ -172,12 +177,13 @@
         panel.addEventListener('keydown', (event) => {
             if (event.key === 'Escape') toggle(false);
         });
-        setInterval(() => { if (!panel.hidden) chat.refresh(); }, pollInterval);
+        if (sessionStorage.getItem('support-chat-in-progress') === 'true') chat.refresh();
+        setInterval(() => { if (!panel.hidden || chat.isOpen()) chat.refresh(); }, pollInterval);
     }
 
     const inbox = document.querySelector('[data-support-inbox]');
     if (inbox) {
-        const chat = chatPanel(inbox, 'agent');
+        const chat = chatPanel(inbox, 'agent', receiveSound);
         const list = inbox.querySelector('[data-list]');
         const previous = inbox.querySelector('[data-previous]');
         const next = inbox.querySelector('[data-next]');
@@ -255,19 +261,19 @@
         setInterval(() => { refreshList(); chat.refresh(); }, pollInterval);
     }
 
-    function incomingRingtone(toggle) {
+    function chatSound(toggle) {
         let audio;
-        let waitingId = 0;
+        let nextToneAt = 0;
+        let pendingInquiry = false;
+        let pendingMessages = 0;
         let muted = sessionStorage.getItem('support-chat-muted') === 'true';
-        let lastRung = Number(sessionStorage.getItem('support-chat-last-rung')) || 0;
 
-        function ring() {
-            if (muted || audio?.state !== 'running' || waitingId <= lastRung) return;
-            lastRung = waitingId;
-            sessionStorage.setItem('support-chat-last-rung', String(lastRung));
-
-            const start = audio.currentTime;
-            for (const pause of [0, 0.38]) {
+        function play(kind) {
+            if (muted || audio?.state !== 'running') return;
+            const start = Math.max(audio.currentTime, nextToneAt);
+            const pauses = kind === 'inquiry' ? [0, 0.38] : [0];
+            nextToneAt = start + pauses.at(-1) + 0.32;
+            for (const pause of pauses) {
                 for (const [offset, frequency] of [[0, 660], [0.13, 880]]) {
                     const time = start + pause + offset;
                     const tone = audio.createOscillator();
@@ -284,7 +290,13 @@
         }
 
         function updateToggle() {
-            if (toggle) toggle.textContent = !muted && audio?.state === 'running' ? 'Mute ringtone' : 'Enable ringtone';
+            if (!toggle) return;
+            const enabled = !muted && audio?.state === 'running';
+            const label = enabled ? 'Mute chat sounds' : 'Enable chat sounds';
+            toggle.setAttribute('aria-label', label);
+            toggle.title = label;
+            toggle.querySelector('[data-sound-on]').toggleAttribute('hidden', !enabled);
+            toggle.querySelector('[data-sound-off]').toggleAttribute('hidden', enabled);
         }
 
         // Browsers require a user gesture before an audio context can run.
@@ -294,7 +306,14 @@
                 audio ??= new AudioContext();
                 if (audio.state !== 'running') await audio.resume();
                 updateToggle();
-                ring();
+                if (pendingInquiry && audio.state === 'running') {
+                    pendingInquiry = false;
+                    play('inquiry');
+                }
+                if (audio.state === 'running') {
+                    for (let i = 0; i < pendingMessages; i++) play('message');
+                    pendingMessages = 0;
+                }
             } catch {
                 updateToggle();
             }
@@ -315,18 +334,24 @@
             });
         }
 
-        return (latestId) => {
-            waitingId = latestId;
-            ring();
+        return (kind) => {
+            if (kind === 'clear') {
+                pendingInquiry = false;
+            } else if (audio?.state === 'running') {
+                play(kind);
+            } else if (!muted) {
+                if (kind === 'inquiry') pendingInquiry = true;
+                if (kind === 'message') pendingMessages++;
+            }
         };
     }
 
     const notification = document.querySelector('[data-support-notification]');
     if (notification) {
-        const ring = incomingRingtone(document.querySelector('[data-ring-toggle]'));
         const notice = notification.querySelector('[data-notice]');
         const noticeText = notification.querySelector('[data-notice-text]');
         let latest = 0;
+        let lastRung = Number(sessionStorage.getItem('support-chat-last-rung')) || 0;
         let checking = false;
         notification.querySelector('[data-dismiss]').addEventListener('click', () => { notice.hidden = true; });
 
@@ -335,7 +360,6 @@
             checking = true;
             try {
                 const { count, latest_id: latestId } = await request(notification.dataset.url);
-                ring(latestId);
                 document.querySelectorAll('[data-support-count]').forEach((badge) => {
                     badge.hidden = count === 0;
                     badge.textContent = count;
@@ -344,7 +368,15 @@
                     latest = latestId;
                     notice.hidden = false;
                 }
-                if (count === 0) notice.hidden = true;
+                if (latestId > lastRung) {
+                    lastRung = latestId;
+                    sessionStorage.setItem('support-chat-last-rung', String(lastRung));
+                    receiveSound('inquiry');
+                }
+                if (count === 0) {
+                    notice.hidden = true;
+                    receiveSound('clear');
+                }
                 if (!notice.hidden) {
                     const label = count === 1 ? '1 new chat inquiry' : count + ' chat inquiries waiting';
                     if (noticeText.textContent !== label) noticeText.textContent = label;

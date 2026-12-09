@@ -1,12 +1,15 @@
 @once
-    <link rel="stylesheet" href="{{ asset('css/support-chat.css') }}?v=2">
-    <script src="{{ asset('js/support-chat.js') }}?v=2" defer></script>
+    <link rel="stylesheet" href="{{ asset('css/support-chat.css') }}?v=3">
+    <script src="{{ asset('js/support-chat.js') }}?v=3" defer></script>
 @endonce
 <div class="support-chat support-chat-widget" data-support-widget data-url="{{ route('support-chat.visitor') }}" data-token="{{ csrf_token() }}">
     <section class="support-chat-panel" id="support-chat-panel" aria-label="Chat Support" hidden>
         <header class="support-chat-header">
             <h2>Chat Support</h2>
-            <button type="button" data-minimize aria-label="Minimize chat">&times;</button>
+            <div class="support-chat-actions">
+                @include('support-chat.sound-toggle')
+                <button type="button" data-minimize aria-label="Minimize chat">&times;</button>
+            </div>
         </header>
         <p data-error role="alert" hidden></p>
         <form data-start hidden>

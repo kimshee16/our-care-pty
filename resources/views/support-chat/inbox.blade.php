@@ -7,7 +7,7 @@
         data-url="{{ route('admin.chat-support.conversations') }}" data-token="{{ csrf_token() }}">
         <header class="support-chat-inbox-header">
             <h1>Chat Support</h1>
-            <button type="button" data-ring-toggle hidden>Enable ringtone</button>
+            @include('support-chat.sound-toggle')
         </header>
         <p data-error role="alert" hidden></p>
         <div class="support-chat-columns">

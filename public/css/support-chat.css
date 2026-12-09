@@ -118,6 +118,14 @@
     border-color: var(--support-accent);
 }
 
+.support-chat button.support-chat-sound {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+}
+
 .support-chat button:disabled {
     opacity: 0.65;
     cursor: wait;
